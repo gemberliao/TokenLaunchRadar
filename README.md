@@ -2,6 +2,8 @@
 
 [![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01)
 <!-- repository badges -->
+[![rank](https://make.fun/badge/token-radar-01/gemberliao/TokenLaunchRadar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard)
+[![reward](https://make.fun/badge/token-radar-01/gemberliao/TokenLaunchRadar/reward.svg)](https://make.fun/bounty/token-radar-01)
 
 Explore the sealed [make.fun Token Launch Radar](https://make.fun/bounty/token-radar-01) snapshot offline. Vector ranks 143 protocols by conditional market cap. All 40 official watchlist names are included, plus 103 smaller discoveries. Every row opens an estimate breakdown, a TVL stress test, priced sector peers where available and a timed simulation plan.
 
