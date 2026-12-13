@@ -1,0 +1,8 @@
+/out/
+/.env*
+*.tar.gz
+*.jsonl
+/transcripts/
+*.pem
+*.key
+node_modules/
