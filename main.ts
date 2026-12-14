@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import { buildDossier } from './vendor/makefun-board.ts'
 import './dashboard/engine.js'
+import './dashboard/stats.js'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 function option(name: string, fallback: string) {
@@ -14,7 +15,7 @@ const input = option('input', process.env.MAKEFUN_INPUT_DIR || '/input')
 const out = resolve(option('output', process.env.MAKEFUN_OUTPUT_DIR || '/output'))
 const raw = readFileSync(input.endsWith('.json') ? input : join(input, 'snapshot.json'), 'utf8')
 const snapshot = JSON.parse(raw)
-const { rows, peers, excluded } = (globalThis as any).buildRadar(snapshot)
+const { rows, peers, excluded, test } = (globalThis as any).buildRadar(snapshot)
 
 // Refuse incomplete runs. Validate the input identity of every row.
 const eligible = new Set(snapshot.protocols.filter(
@@ -37,7 +38,8 @@ for (const slug of snapshot.watchlist) assert(ranked.has(slug), 'Missing ' + slu
 // Both consumers run exactly the same code on the same snapshot. No browser fetch.
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'board.json'), JSON.stringify({ rows }) + '\n')
-writeFileSync(join(out, 'data.js'), 'window.snapshot=' + JSON.stringify(snapshot) + ';\n')
+const reference = rows.map(r=>[r.slug,r.rank,r.implied_value_usd,r.farm_steps])
+writeFileSync(join(out, 'data.js'), 'Object.assign(window,'+JSON.stringify({snapshot,validation:test,reference})+');\n')
 for (const dir of ['dashboard', 'screenshots']) {
   mkdirSync(join(out, dir), { recursive: true })
   for (const name of readdirSync(join(root, dir))) {

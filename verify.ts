@@ -50,7 +50,7 @@ for (const {farm_steps:steps} of rows){
 }
 console.log('PASS farm_steps',rows.reduce((n,r)=>n+r.farm_steps.length,0))
 const photos=list('screenshots')
-assert.equal(photos.length,3)
+assert.equal(photos.length,4)
 for(const name of photos){
   const png=read('screenshots',name)
   assert(png.length<=524288 && png.subarray(0,8).toString('hex')==='89504e470d0a1a0a')
@@ -64,6 +64,6 @@ const dossier=read('dossier.json')
 assert(dossier.length<=1572864)
 assert(dossier.equals(buildDossier(root,{text_max_bytes:65536})))
 const doc=JSON.parse(dossier.toString())
-assert(!doc.text.includes('[Cut at ') && doc.images.length===3)
+assert(!doc.text.includes('[Cut at ') && doc.images.length===4)
 for(const file of files) assert(doc.text.includes(read('dashboard',file).toString().trimEnd()))
 console.log('PASS dossier_matches',dossier.length,'bytes, full source',Buffer.byteLength(doc.text))

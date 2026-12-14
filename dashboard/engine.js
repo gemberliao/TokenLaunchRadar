@@ -33,13 +33,13 @@
   function classify(p,s) {
     if (p.symbol!==null || p.gecko_id!==null || p.mcap_usd>0) return 'Token record'
     if (s.watchlist.includes(p.slug)) return 'Watchlist'
-    if (p.tvl_usd>=s.floor_usd) return 'Outside official floor list'
     if (/bridge|staking|restaked|wrapper|anchor btc|decentralized btc|^cex$/i.test(p.category)) return 'Product or venue'
     if (/\b(wrapped|staked|staking|restaking|validator|lst|bridge)\b|^(binance|coinbase|bybit|kraken|bitget|okx|bitfinex|gemini)|(?:v\d+(?:\.\d+)?|\s\d+\.\d+)$/i.test(p.name)) return 'Wrapper or version'
     // Parent links are absent. Screen likely sub-products by shared leading brand.
     const first = p.name.split(' ')[0].toLowerCase()
     if (first.length>=3 && s.protocols.some(q => q!==p && q.name.split(' ')[0].toLowerCase()===first))
-      return 'Shared brand'
+      return 'Review'
+    if (p.tvl_usd>=s.floor_usd || p.chains.includes(p.name)) return 'Review'
     return 'Discovery'
   }
 
@@ -65,6 +65,11 @@
     'Identify a supported asset and operator. Read slashing and unbonding terms before simulating a minimum delegation.',
     'Test an undelegation in the simulator. Record unlock date and slashing exposure. Never count a pending exit as liquid.']
   const plans = {
+    'OTC Marketplace':['Quote check',25,0,0,'Compare two indicative quotes at the same size and expiry. Verify who escrows each leg.','Trace cancellation and failed settlement. Reject unprotected delivery.'],
+    'CDP Manager':['Debt review',30,0,0,'Model a collateral top-up in a read-only position. Compare liquidation buffers and automation fees.','Simulate repayment and revoking management permissions. Verify the debt falls to zero.'],
+    'Crypto Card Issuer':['Card audit',20,0,0,'Verify regions, funding rails and exclusions. Price one hypothetical local purchase including FX.','Trace a refund and fee reversal. Do not register or fund a card.'],
+    Farm:['LP staking',35,20,3,'Check pool tokens and emissions expiry. Model staking a small balanced LP share.','Preview unstaking and removing both assets. Compare against holding them separately.'],
+    'Collateral Markets':['Collateral test',30,20,2,'Inspect a collateral listing and its haircut. Simulate posting one asset without taking debt.','Check unlock conditions. Preview releasing the collateral and verify the returned units.'],
     'Risk Curators':['Vault supply',35,25,3,
       'Find a vault naming this curator. Verify its manager address, collateral caps and idle liquidity. Simulate supplying one accepted asset without borrowing.',
       'Preview redeeming the shares. Compare idle assets with your exit, check the largest borrower exposure and log any queue.'],
@@ -110,7 +115,7 @@
     'Uncollateralized Lending':['Credit review',40,0,0,
       'Read the borrower terms, default protection and lender access rules. Model a small loan in a worksheet only.',
       'Stress a missed payment. Check recovery seniority and withdrawal restrictions. Never extend credit.'],
-    'Staking Pool':stake, Restaking:stake, 'Collateral Markets':stake,
+    'Staking Pool':stake, Restaking:stake,
     'Yield Aggregator':vault, 'Onchain Capital Allocator':vault, Yield:vault,
     'Leveraged Farming':['Loop review',25,0,0,'Inspect the base pool and debt rates. Model only the unlevered deposit in a worksheet.','Compare an immediate unwind with a seven-day exit including fees. Avoid borrowing.'],
     'Interest Rate Derivatives':['Rate review',30,0,0,'Find the rate index and expiry. Compare a fixed quote with a floating scenario on paper.','Stress rates in both directions. Include settlement cost and check early exit terms.'],
@@ -122,7 +127,7 @@
   function farm(r) {
     const [activity,minutes,capital,fees,action,exit] = plans[r.category] || vault
     const route = r.chains[0]
-    const caution = r.group==='Discovery' ? 'Rule out a parent token first.' :
+    const caution = r.group!=='Watchlist' ? 'Rule out a parent token first.' :
       r.category==='Risk Curators' ? 'Distinguish vault rewards from curator credit.' :
       'Verify the eligible entity, not just its asset.'
     const checkpoint = r.change_7d===null ? 'Recheck missing TVL history' :
@@ -132,10 +137,11 @@
       r.chains.length>1 ? 'Check whether '+route+' and '+r.chains[1]+' share the same eligibility rules' :
       'Compare liquidity against the $'+(r.tvl_usd/1e6).toFixed(1)+'M protocol snapshot'
     const farm_steps = [
-      'Day 0 · 10 min — Find '+r.name+' in primary docs and confirm the '+route+' route. '+caution+' Stop if no official activity qualifies.',
+      'Day 0 · 5 min · $0 — Find '+r.name+' in primary docs and confirm the '+route+' route. '+caution+' Stop if no official activity qualifies.',
+      'Day 0 · 5 min · $0 — '+checkpoint+'. Record the rule URL, eligible action and cutoff date. Reject any route requiring a live signature.',
       'Day 1 · '+(minutes-15)+' min — '+action+' '+(capital?'Paper limit $'+capital+', round-trip fee cap $'+fees+'. Skip if exceeded.':'$0 budget. No signatures.'),
-      'Day 7 · 5 min — '+exit+' '+checkpoint+'.',
-      'At launch · 5 min — Recheck '+r.name+' eligibility and the published snapshot cutoff. Match receipts to the official checker. Ignore unsolicited claims and requests for keys.'
+      'Day 7 · 5 min · '+(fees?'within $'+fees+' total':'$0')+' — '+exit+' Save the simulation receipt and exit cost.',
+      'If launched · 5 min · $0 — Recheck '+r.name+' eligibility and the published snapshot cutoff. Match receipts to the official checker. Ignore unsolicited claims and requests for keys.'
     ]
     return {activity,minutes,capital,fees,route,farm_steps}
   }
@@ -144,17 +150,12 @@
     const groups = snapshot.protocols.map(p => ({...p,group:classify(p,snapshot)}))
     const tokens = groups.filter(p => p.group==='Token record')
     const peers = tokens.filter(p => p.mcap_usd>0)
-    const fitResult = fit(peers)
-    const rows = [], excluded = []
-    for (const p of groups) {
-      if (p.group==='Token record') continue
-      if (!['Watchlist','Discovery'].includes(p.group)) {excluded.push(p); continue}
-      const r = {...p,...estimate(p,fitResult,snapshot.as_of)}
-      rows.push({...r,...farm(r)})
-    }
+    const {rows,model,record,test}=quantify(groups,snapshot.as_of,globalThis.radarModel)
+    const excluded=groups.filter(p=>p.group!=='Token record'&&!rows.some(r=>r.slug===p.slug))
+    for(const r of rows) Object.assign(r,farm(r))
     rows.sort((a,b) => b.implied_value_usd-a.implied_value_usd || (a.slug<b.slug?-1:1))
     rows.forEach((r,i) => r.rank=i+1)
-    return {rows,peers,tokens,excluded,fit:fitResult,groups}
+    return {rows,peers,tokens,excluded,fit:model,groups,record,test}
   }
   globalThis.radarModel = {fit,estimate,median}
 })()
